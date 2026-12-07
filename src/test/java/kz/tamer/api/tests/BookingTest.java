@@ -2,10 +2,8 @@ package kz.tamer.api.tests;
 
 import io.qameta.allure.*;
 import kz.tamer.api.clients.BookingApi;
-import kz.tamer.api.config.Config;
 import kz.tamer.api.models.Booking;
 import kz.tamer.api.models.BookingDates;
-import kz.tamer.api.models.CreateBookingResponse;
 import kz.tamer.api.specs.Specs;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
@@ -15,10 +13,14 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static io.restassured.RestAssured.given;
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.hamcrest.Matchers.*;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 
 @Epic("restful-booker")
 @Feature("Бронирование")
@@ -29,7 +31,7 @@ public class BookingTest {
 
     // ---------- Позитивный сценарий ----------
 
-//    @Test
+    //    @Test
 //    @DisplayName("Бронь: создать, получить, изменить, удалить, убедиться что удалена")
 //    @Description("Полный жизненный цикл брони: данные сохраняются после "  // пояснение
 //            + "создания и изменения, после удаления бронь недоступна.")
@@ -103,7 +105,7 @@ public class BookingTest {
 
         int id = bookingApi.createBooking(booking);
         Allure.step("Проверить, что бронь сохранилась с отправленными данными", () ->
-            assertEquals(booking, bookingApi.getBooking(id)));
+                assertEquals(booking, bookingApi.getBooking(id)));
 
         String token = bookingApi.getToken();
         booking.setFirstname("Tamerlan");
@@ -130,8 +132,8 @@ public class BookingTest {
 
     @Test
     @DisplayName("Имя и фамилия с казахскими буквами сохраняются без искажений")
-    @Severity(SeverityLevel.MINOR)
-    @Story("Имена сохрянются без искажении")
+    @Severity(SeverityLevel.NORMAL)
+    @Story("Имена с казахскими буквами сохрянются без искажении")
     void bookingWithKazakhLettersIsStoredCorrectly() {
         Booking booking = newBooking();
         booking.setFirstname("Әсел");
@@ -145,6 +147,29 @@ public class BookingTest {
 
         bookingApi.deleteBooking(id, bookingApi.getToken());
     }
+    @Disabled("BUG: POST /booking принимает бронь с датой выезда раньше даты заезда")
+    @Issue("3")
+    @Test
+    @DisplayName("Бронь с датой выезда раньше даты заезда отклоняется")
+    @Severity(SeverityLevel.CRITICAL)
+    @Story("Валидация дат")
+    @TmsLink("TC-08")
+    void bookingWithCheckoutBeforeCheckinIsRejected() {
+        Booking booking = newBooking();
+        booking.setBookingdates(new BookingDates("2026-12-05", "2026-12-01"));
+
+        given()
+                .spec(Specs.bookerRequest())
+                .body(booking)
+
+                .when()
+                .post("/booking")
+                .then()
+                .spec(Specs.status(400))
+                .body("", not(empty()))
+                .body("bookingid", everyItem(notNullValue()));
+    }
+
 
     // ---------- Авторизация ----------
 
@@ -158,18 +183,18 @@ public class BookingTest {
         given()
                 .spec(Specs.bookerRequest())
                 .pathParam("id", id)
-        .when()
+                .when()
                 .delete("/booking/{id}")
-        .then()
+                .then()
                 .spec(Specs.status(403));   // restful-booker возвращает 403; по стандарту правильнее 401
 
         // Главная проверка: бронь не удалена
         given()
                 .spec(Specs.bookerRequest())
                 .pathParam("id", id)
-        .when()
+                .when()
                 .get("/booking/{id}")
-        .then()
+                .then()
                 .spec(Specs.status(200));
 
         bookingApi.deleteBooking(id, bookingApi.getToken());
@@ -178,16 +203,146 @@ public class BookingTest {
     // ---------- Негативные: 404 ----------
 
     @ParameterizedTest(name = "GET /booking/{0} возвращает 404")
+    @DisplayName("Несуществующие и некорректные id возвращают 404")
     @ValueSource(strings = {"0", "-1", "999999999", "abc"})
     @Severity(SeverityLevel.CRITICAL)
-    @Story("Негативный значение ID")
+    @Story("Несуществующие и некорректные id")
     void getBookingWithInvalidIdReturns404(String id) {
         given()
                 .spec(Specs.bookerRequest())
                 .pathParam("id", id)
-        .when()
+                .when()
                 .get("/booking/{id}")
-        .then()
+                .then()
+                .spec(Specs.status(404));
+    }
+    @Test
+    @DisplayName("GET /booking возвращает непустой список id броней")
+    @Severity(SeverityLevel.NORMAL)
+    @Story("Список броней")
+    @TmsLink("TC-11")
+    void bookingListIsNotEmpty() {
+        given()
+                .spec(Specs.bookerRequest())
+                .when()
+                .get("/booking")
+                .then()
+                .spec(Specs.ok200())
+                .body("", not(empty()))
+                .body("bookingid", everyItem(notNullValue()));
+    }
+
+    @Test
+    @DisplayName("Поиск по имени и фамилии находит созданную бронь")
+    @Severity(SeverityLevel.NORMAL)
+    @Story("Список броней")
+    @TmsLink("TC-12")
+    void bookingCanBeFoundByName() {
+            Booking booking = newBooking();
+            String uniqueName = "Tamer" + System.currentTimeMillis();
+            booking.setFirstname(uniqueName);
+
+            int id = bookingApi.createBooking(booking);
+
+        List<Integer> found = bookingApi.findBookingIds(uniqueName, booking.getLastname());
+
+        Allure.step("Проверить, что созданная бронь есть в результатах поиска", () ->
+                assertTrue(found.contains(id), "Бронь" + id + " не найдена, результат: " + found));
+        bookingApi.deleteBooking(id, bookingApi.getToken());
+    }
+
+    @Test
+    @DisplayName("PATCH меняет только переданное поле, остальные остаются прежними")
+    @Severity(SeverityLevel.CRITICAL)
+    @Story("Изменение брони")
+    @TmsLink("TC-14")
+    void patchChangesOnlySentField() {
+        Booking original = newBooking();
+        int id = bookingApi.createBooking(original);
+        String token = bookingApi.getToken();
+
+        bookingApi.patchBooking(id, Map.of("firstname", "Tamerlan"), token);
+
+        Booking expected = newBooking();
+        expected.setFirstname("Tamerlan");
+
+        Allure.step("Проверить: изменилось только имя, остальные поля прежние", () ->
+                assertEquals(expected, bookingApi.getBooking(id)));
+
+        bookingApi.deleteBooking(id, token);
+    }
+
+    @Test
+    @DisplayName("PUT без токена отклоняется, бронь не меняется")
+    @Severity(SeverityLevel.CRITICAL)
+    @Story("Изменение брони")
+    @TmsLink("TC-15")
+    void putWithoutTokenIsRejected() {
+        Booking original = newBooking();
+        int id = bookingApi.createBooking(original);
+
+        Booking changed = newBooking();
+        changed.setFirstname("Hacker");
+
+        given()
+                .spec(Specs.bookerRequest())
+                .pathParam("id", id)
+                .body(changed)
+                .when()
+                .put("/booking/{id}")
+                .then()
+                .spec(Specs.status(403));   // restful-booker возвращает 403; по стандарту правильнее 401
+
+        Allure.step("Проверить, что бронь не изменилась", () ->
+                assertEquals(original, bookingApi.getBooking(id)));
+
+        bookingApi.deleteBooking(id, bookingApi.getToken());
+    }
+
+    @Test
+    @DisplayName("PUT с Basic-авторизацией вместо токена работает")
+    @Severity(SeverityLevel.NORMAL)
+    @Story("Изменение брони")
+    @TmsLink("TC-16")
+    void putWithBasicAuthWorks() {
+        int id = bookingApi.createBooking(newBooking());
+
+        Booking changed = newBooking();
+        changed.setTotalprice(500);
+
+        given()
+                .spec(Specs.bookerBasicAuth())
+                .pathParam("id", id)
+                .body(changed)
+                .when()
+                .put("/booking/{id}")
+                .then()
+                .spec(Specs.ok200());
+
+        Allure.step("Проверить, что изменения сохранились", () ->
+                assertEquals(changed, bookingApi.getBooking(id)));
+
+        bookingApi.deleteBooking(id, bookingApi.getToken());
+    }
+    @Disabled("BUG: повторный DELETE удалённой брони возвращает 405 вместо 404")
+    @Issue("4")
+    @Test
+    @DisplayName("Повторное удаление уже удалённой брони возвращает 404")
+    @Severity(SeverityLevel.NORMAL)
+    @Story("Удаление брони")
+    @TmsLink("TC-19")
+    void deleteAlreadyDeletedBookingReturns404() {
+        int id = bookingApi.createBooking(newBooking());
+        String token = bookingApi.getToken();
+
+        bookingApi.deleteBooking(id, token);
+
+        given()
+                .spec(Specs.bookerAuth(token))
+                .pathParam("id", id)
+                .when()
+                .delete("/booking/{id}")
+                .then()
                 .spec(Specs.status(404));
     }
 
@@ -196,6 +351,7 @@ public class BookingTest {
     @Disabled("BUG: POST /booking без обязательного поля возвращает 500 вместо 400")
     @Issue("1")
     @ParameterizedTest(name = "POST /booking без поля {0} возвращает 400")
+    @DisplayName("Создание брони без обязательного поля")
     @ValueSource(strings = {"firstname", "lastname", "totalprice", "depositpaid", "bookingdates"})
     @Severity(SeverityLevel.CRITICAL)
     @Story("Без нужного поля ошибка 400")
@@ -206,17 +362,18 @@ public class BookingTest {
         given()
                 .spec(Specs.bookerRequest())
                 .body(body)
-        .when()
+                .when()
                 .post("/booking")
-        .then()
+                .then()
                 .spec(Specs.status(400));
     }
 
     @Disabled("BUG: POST /booking принимает неверные типы (totalprice=\"abc\" сохраняется как null) и отвечает 200")
     @Issue("2")
     @ParameterizedTest(name = "POST /booking с {0} = \"{1}\" возвращает 400")
+    @DisplayName("Создание брони с неверными типами данных")
     @Severity(SeverityLevel.CRITICAL)
-    @Story("ХЗ")
+    @Story("Валидация типов данных")
     @CsvSource({
             "totalprice, abc",
             "depositpaid, yes",
@@ -230,9 +387,9 @@ public class BookingTest {
         given()
                 .spec(Specs.bookerRequest())
                 .body(body)
-        .when()
+                .when()
                 .post("/booking")
-        .then()
+                .then()
                 .spec(Specs.status(400));
     }
 
@@ -248,9 +405,9 @@ public class BookingTest {
         given()
                 .spec(Specs.bookerRequest())
                 .body(brokenJson)
-        .when()
+                .when()
                 .post("/booking")
-        .then()
+                .then()
                 .spec(Specs.status(400));
     }
 

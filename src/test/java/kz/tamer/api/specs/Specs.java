@@ -42,9 +42,22 @@ public class Specs {
     public static RequestSpecification bookerAuth(String token) {
         return new RequestSpecBuilder()
                 .addRequestSpecification(bookerRequest())
-                .addCookie("token", token)
+                .setAuth(RestAssured.preemptive().basic(
+                        Config.get("booker.username"),
+                        Config.get("booker.password")
+                ))
                 .build();
     }
+
+    public static RequestSpecification bookerBasicAuth() {
+        return new RequestSpecBuilder()
+                .addRequestSpecification(bookerRequest())
+                .setAuth(RestAssured.preemptive().basic(
+                        Config.get("booker.username"),
+                        Config.get("booker.password")))
+                .build();
+    }
+
 
     // ---------- reqres ----------
 
