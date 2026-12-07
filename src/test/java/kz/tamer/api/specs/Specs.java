@@ -1,5 +1,6 @@
 package kz.tamer.api.specs;
 
+import io.qameta.allure.restassured.AllureRestAssured;
 import io.restassured.RestAssured;
 import io.restassured.builder.RequestSpecBuilder;
 import io.restassured.builder.ResponseSpecBuilder;
@@ -34,6 +35,7 @@ public class Specs {
                 // restful-booker отвечает 418, если Accept не ровно application/json
                 .addHeader("Accept", "application/json")
                 .setConfig(baseConfig())
+                .addFilter(new AllureRestAssured())
                 .build();
     }
 
@@ -52,6 +54,7 @@ public class Specs {
                 .setBasePath(Config.get("reqres.base.path"))
                 .setContentType(ContentType.JSON)
                 .setConfig(baseConfig())
+                .addFilter(new AllureRestAssured())
                 .build();
     }
 

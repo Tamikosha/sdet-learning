@@ -47,6 +47,7 @@ public class ReqresTest {
     }
 
     @ParameterizedTest(name = "Страница {0} возвращает 200")
+    @DisplayName("Страницы списка пользователей")
     @ValueSource(ints = {1, 2})
     void usersPagesReturn200(int page) {
         given()
@@ -111,6 +112,7 @@ public class ReqresTest {
     // ---------- GET: один пользователь ----------
 
     @ParameterizedTest(name = "GET /users/{0} возвращает {1}")
+    @DisplayName("Возвращаем юзера по ИД и ожидаемый статус")
     @CsvSource({
             "2, 200",
             "23, 404"
@@ -241,6 +243,7 @@ public class ReqresTest {
     }
 
     @ParameterizedTest(name = "email={0}, password={1}: ошибка \"{2}\"")
+    @DisplayName("Регистрация с некоректными данными")
     @CsvSource({
             "eve.holt@reqres.in, , Missing password",
             ", pistol, Missing email or username",
