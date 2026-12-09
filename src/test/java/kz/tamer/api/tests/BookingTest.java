@@ -1,7 +1,8 @@
 package kz.tamer.api.tests;
 
 import io.qameta.allure.*;
-import kz.tamer.api.clients.BookingApi;
+import kz.tamer.api.base.BaseTest;
+import kz.tamer.api.data.TestData;
 import kz.tamer.api.models.Booking;
 import kz.tamer.api.models.BookingDates;
 import kz.tamer.api.specs.Specs;
@@ -12,7 +13,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -25,9 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Epic("restful-booker")
 @Feature("Бронирование")
 @DisplayName("Тесты restful-booker")
-public class BookingTest {
-
-    private final BookingApi bookingApi = new BookingApi();
+public class BookingTest extends BaseTest {
 
     // ---------- Позитивный сценарий ----------
 
@@ -100,25 +98,34 @@ public class BookingTest {
             + "и после изменения, а после удаления бронь недоступна.")
     @Severity(SeverityLevel.CRITICAL)
     @Story("Полный жизненный цикл брони")
+    @TmsLink("TC-03")
+    @TmsLink("TC-09")
+    @TmsLink("TC-13")
+    @TmsLink("TC-17")
     void bookingFullCrud() {
-        Booking booking = newBooking();
+        Booking booking = TestData.validBooking();
 
-        int id = bookingApi.createBooking(booking);
+        // Создать и проверить (TC-03, TC-09)
+        int id = createBooking(booking);
+
         Allure.step("Проверить, что бронь сохранилась с отправленными данными", () ->
                 assertEquals(booking, bookingApi.getBooking(id)));
 
-        String token = bookingApi.getToken();
+        // Изменить и проверить (TC-13)
         booking.setFirstname("Tamerlan");
         booking.setTotalprice(300);
 
-        Booking updated = bookingApi.updateBooking(id, booking, token);
+        Booking updated = bookingApi.updateBooking(id, booking, token());
 
         Allure.step("Проверить, что сервер вернул изменённые данные", () ->
                 assertEquals(booking, updated));
+
         Allure.step("Проверить, что изменения сохранились", () ->
                 assertEquals(booking, bookingApi.getBooking(id)));
 
-        bookingApi.deleteBooking(id, token);
+        // Удалить и проверить (TC-17)
+        bookingApi.deleteBooking(id, token());
+        markDeleted(id);
 
         Allure.step("Проверить, что бронь удалена", () ->
                 given()
@@ -135,17 +142,15 @@ public class BookingTest {
     @Severity(SeverityLevel.NORMAL)
     @Story("Имена с казахскими буквами сохрянются без искажении")
     void bookingWithKazakhLettersIsStoredCorrectly() {
-        Booking booking = newBooking();
-        booking.setFirstname("Әсел");
-        booking.setLastname("Құрманғали");
 
-        int id = bookingApi.createBooking(booking);
+
+        int id = createBooking(TestData.bookingWithName("Әсел", "Құрманғали"));
 
         Booking fetched = bookingApi.getBooking(id);
         assertEquals("Әсел", fetched.getFirstname());
         assertEquals("Құрманғали", fetched.getLastname());
 
-        bookingApi.deleteBooking(id, bookingApi.getToken());
+        bookingApi.deleteBooking(id, token());
     }
     @Disabled("BUG: POST /booking принимает бронь с датой выезда раньше даты заезда")
     @Issue("3")
@@ -155,8 +160,8 @@ public class BookingTest {
     @Story("Валидация дат")
     @TmsLink("TC-08")
     void bookingWithCheckoutBeforeCheckinIsRejected() {
-        Booking booking = newBooking();
-        booking.setBookingdates(new BookingDates("2026-12-05", "2026-12-01"));
+
+        Booking booking = TestData.bookingWithDates("2026-12-05", "2026-12-01");
 
         given()
                 .spec(Specs.bookerRequest())
@@ -165,9 +170,7 @@ public class BookingTest {
                 .when()
                 .post("/booking")
                 .then()
-                .spec(Specs.status(400))
-                .body("", not(empty()))
-                .body("bookingid", everyItem(notNullValue()));
+                .spec(Specs.status(400));
     }
 
 
@@ -178,7 +181,7 @@ public class BookingTest {
     @Severity(SeverityLevel.CRITICAL)
     @Story("Удаление без токена отклоняется")
     void deleteWithoutTokenIsRejected() {
-        int id = bookingApi.createBooking(newBooking());
+        int id = createBooking(TestData.validBooking());
 
         given()
                 .spec(Specs.bookerRequest())
@@ -197,7 +200,7 @@ public class BookingTest {
                 .then()
                 .spec(Specs.status(200));
 
-        bookingApi.deleteBooking(id, bookingApi.getToken());
+        bookingApi.deleteBooking(id, token());
     }
 
     // ---------- Негативные: 404 ----------
@@ -238,17 +241,17 @@ public class BookingTest {
     @Story("Список броней")
     @TmsLink("TC-12")
     void bookingCanBeFoundByName() {
-            Booking booking = newBooking();
-            String uniqueName = "Tamer" + System.currentTimeMillis();
+            Booking booking = TestData.validBooking();
+            String uniqueName = TestData.uniqueName("Tamer");
             booking.setFirstname(uniqueName);
 
-            int id = bookingApi.createBooking(booking);
+            int id = createBooking(booking);
 
         List<Integer> found = bookingApi.findBookingIds(uniqueName, booking.getLastname());
 
         Allure.step("Проверить, что созданная бронь есть в результатах поиска", () ->
                 assertTrue(found.contains(id), "Бронь" + id + " не найдена, результат: " + found));
-        bookingApi.deleteBooking(id, bookingApi.getToken());
+        bookingApi.deleteBooking(id, token());
     }
 
     @Test
@@ -257,13 +260,13 @@ public class BookingTest {
     @Story("Изменение брони")
     @TmsLink("TC-14")
     void patchChangesOnlySentField() {
-        Booking original = newBooking();
-        int id = bookingApi.createBooking(original);
-        String token = bookingApi.getToken();
+        Booking original = TestData.validBooking();
+        int id = createBooking(original);
+        String token = token();
 
         bookingApi.patchBooking(id, Map.of("firstname", "Tamerlan"), token);
 
-        Booking expected = newBooking();
+        Booking expected = TestData.validBooking();
         expected.setFirstname("Tamerlan");
 
         Allure.step("Проверить: изменилось только имя, остальные поля прежние", () ->
@@ -278,10 +281,10 @@ public class BookingTest {
     @Story("Изменение брони")
     @TmsLink("TC-15")
     void putWithoutTokenIsRejected() {
-        Booking original = newBooking();
-        int id = bookingApi.createBooking(original);
+        Booking original = TestData.validBooking();
+        int id = createBooking(original);
 
-        Booking changed = newBooking();
+        Booking changed = TestData.validBooking();
         changed.setFirstname("Hacker");
 
         given()
@@ -296,7 +299,7 @@ public class BookingTest {
         Allure.step("Проверить, что бронь не изменилась", () ->
                 assertEquals(original, bookingApi.getBooking(id)));
 
-        bookingApi.deleteBooking(id, bookingApi.getToken());
+        bookingApi.deleteBooking(id, token());
     }
 
     @Test
@@ -305,9 +308,9 @@ public class BookingTest {
     @Story("Изменение брони")
     @TmsLink("TC-16")
     void putWithBasicAuthWorks() {
-        int id = bookingApi.createBooking(newBooking());
+        int id = createBooking(TestData.validBooking());
 
-        Booking changed = newBooking();
+        Booking changed = TestData.validBooking();
         changed.setTotalprice(500);
 
         given()
@@ -322,7 +325,7 @@ public class BookingTest {
         Allure.step("Проверить, что изменения сохранились", () ->
                 assertEquals(changed, bookingApi.getBooking(id)));
 
-        bookingApi.deleteBooking(id, bookingApi.getToken());
+        bookingApi.deleteBooking(id, token());
     }
     @Disabled("BUG: повторный DELETE удалённой брони возвращает 405 вместо 404")
     @Issue("4")
@@ -332,10 +335,11 @@ public class BookingTest {
     @Story("Удаление брони")
     @TmsLink("TC-19")
     void deleteAlreadyDeletedBookingReturns404() {
-        int id = bookingApi.createBooking(newBooking());
-        String token = bookingApi.getToken();
+        int id = createBooking(TestData.validBooking());
+        String token = token();
 
         bookingApi.deleteBooking(id, token);
+        markDeleted(id);
 
         given()
                 .spec(Specs.bookerAuth(token))
@@ -356,7 +360,7 @@ public class BookingTest {
     @Severity(SeverityLevel.CRITICAL)
     @Story("Без нужного поля ошибка 400")
     void createBookingWithoutRequiredFieldReturns400(String missingField) {
-        Map<String, Object> body = validBookingBody();
+        Map<String, Object> body = TestData.validBookingBody();
         body.remove(missingField);
 
         given()
@@ -381,7 +385,7 @@ public class BookingTest {
             "depositpaid, false"
     })
     void createBookingWithWrongTypeReturns400(String field, String wrongValue) {
-        Map<String, Object> body = validBookingBody();
+        Map<String, Object> body = TestData.validBookingBody();
         body.put(field, wrongValue);
 
         given()
@@ -411,27 +415,6 @@ public class BookingTest {
                 .spec(Specs.status(400));
     }
 
-    // ---------- Вспомогательные методы ----------
-
-    private Booking newBooking() {
-        return new Booking("Tamer", "Kokenov", 150, true,
-                new BookingDates("2026-12-01", "2026-12-05"), "Breakfast");
-    }
-
-    private Map<String, Object> validBookingBody() {
-        Map<String, Object> dates = new HashMap<>();
-        dates.put("checkin", "2026-12-01");
-        dates.put("checkout", "2026-12-05");
-
-        Map<String, Object> body = new HashMap<>();
-        body.put("firstname", "Tamer");
-        body.put("lastname", "Kokenov");
-        body.put("totalprice", 150);
-        body.put("depositpaid", true);
-        body.put("bookingdates", dates);
-        body.put("additionalneeds", "Breakfast");
-        return body;
-    }
 
 //    private int createBooking(Booking booking) {
 //        return given()

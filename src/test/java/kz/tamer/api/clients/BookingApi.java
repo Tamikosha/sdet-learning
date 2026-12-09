@@ -88,7 +88,7 @@ public class BookingApi {
     }
 
     @Step("Получить токен авторизации")
-    public String getToken() {
+    public String token() {
         Map<String, String> credentials = new HashMap<>();
         credentials.put("username", Config.get("booker.username"));
         credentials.put("password", Config.get("booker.password"));

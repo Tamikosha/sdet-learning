@@ -1,4 +1,4 @@
-package kz.tamer.api.auth;
+package kz.tamer.api.tests;
 
 
 import io.qameta.allure.*;
