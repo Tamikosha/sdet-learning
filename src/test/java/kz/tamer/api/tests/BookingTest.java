@@ -1,10 +1,10 @@
 package kz.tamer.api.tests;
 
 import io.qameta.allure.*;
+import io.restassured.response.Response;
 import kz.tamer.api.base.BaseTest;
 import kz.tamer.api.data.TestData;
 import kz.tamer.api.models.Booking;
-import kz.tamer.api.models.BookingDates;
 import kz.tamer.api.specs.Specs;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
@@ -17,8 +17,8 @@ import java.util.List;
 import java.util.Map;
 
 import static io.restassured.RestAssured.given;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.hamcrest.Matchers.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 
@@ -152,6 +152,7 @@ public class BookingTest extends BaseTest {
 
         bookingApi.deleteBooking(id, token());
     }
+
     @Disabled("BUG: POST /booking принимает бронь с датой выезда раньше даты заезда")
     @Issue("3")
     @Test
@@ -219,6 +220,7 @@ public class BookingTest extends BaseTest {
                 .then()
                 .spec(Specs.status(404));
     }
+
     @Test
     @DisplayName("GET /booking возвращает непустой список id броней")
     @Severity(SeverityLevel.NORMAL)
@@ -241,11 +243,11 @@ public class BookingTest extends BaseTest {
     @Story("Список броней")
     @TmsLink("TC-12")
     void bookingCanBeFoundByName() {
-            Booking booking = TestData.validBooking();
-            String uniqueName = TestData.uniqueName("Tamer");
-            booking.setFirstname(uniqueName);
+        Booking booking = TestData.validBooking();
+        String uniqueName = TestData.uniqueName("Tamer");
+        booking.setFirstname(uniqueName);
 
-            int id = createBooking(booking);
+        int id = createBooking(booking);
 
         List<Integer> found = bookingApi.findBookingIds(uniqueName, booking.getLastname());
 
@@ -327,6 +329,7 @@ public class BookingTest extends BaseTest {
 
         bookingApi.deleteBooking(id, token());
     }
+
     @Disabled("BUG: повторный DELETE удалённой брони возвращает 405 вместо 404")
     @Issue("4")
     @Test
@@ -414,8 +417,111 @@ public class BookingTest extends BaseTest {
                 .then()
                 .spec(Specs.status(400));
     }
+    @Disabled("BUG: XML возвращается с Content-Type text/html")
+    @Issue("9")
+    @Test
+    @DisplayName("GET /booking/{id} с Accept: application/xml возвращает XML")
+    @Severity(SeverityLevel.MINOR)
+    @Story("Формат ответа")
+    @TmsLink("ТС-21")
+    void bookingCanBeReturnedAsXml() {
+        int id = createBooking(TestData.validBooking());
 
+        given()
+                .spec(Specs.bookerRequest())
+                .accept("application/xml")
+                .pathParam("id", id)
+                .when()
+                .get("/booking/{id}")
+                .then()
+                .statusCode(200)
+                .contentType(containsString("xml"))
+                .body(containsString("<firstname>Tamer</firstname>"));
+    }
 
+    @Disabled("BUG: фильтр checkin не включает граничную дату")
+    @Issue("8")
+    @Test
+    @DisplayName("Поиск па дате заезда находит созданную бронь")
+    @Severity(SeverityLevel.NORMAL)
+    @Story("Список брони")
+    @TmsLink("TC-22")
+    void bookingCanBeFoundCheckinDate() {
+        int id = createBooking(TestData.validBooking());
+
+        List<Integer> found = given()
+                .spec(Specs.bookerRequest())
+                .queryParam("checkin", "2026-12-01")
+                .when()
+                .get("/booking")
+                .then()
+                .spec(Specs.ok200())
+                .extract().path("bookingId");
+
+Allure.step("Проверить, что бронь есть в результатах поиска по дате", () ->
+        assertTrue(found.contains(id), "Бронь " + id + " не найдена по дате заезда")
+        );
+    }
+    @Disabled("BUG: POST /booking принимает отрицательную цену")
+    @Issue("6")
+    @Test
+    @DisplayName("Бронь с отрицательной ценой отклоняется")
+    @Severity(SeverityLevel.NORMAL)
+    @Story("Валидация значений")
+    @TmsLink("TC-23")
+    void bookingWithNegativePriceIsRejected() {
+        Booking booking = TestData.validBooking();
+        booking.setTotalprice(-100);
+
+        Response response = postBooking(booking);
+        trackIfCreated(response);
+
+        assertEquals(400, response.statusCode(),
+                "Бронь с отрицательной ценой принята: " + response.asString()
+                );
+    }
+    @Disabled("BUG: POST /booking принимает несуществующую дату и сохраняет её как 0NaN-aN-aN")
+    @Issue("5")
+    @Test
+    @DisplayName("Бронь с несуществующей датой отклоняется")
+    @Severity(SeverityLevel.NORMAL)
+    @Story("Валидация дат")
+    @TmsLink("TC-24")
+    void bookingWithInvalidDateIsRejected() {
+        Booking booking = TestData.bookingWithDates("2026-13-45", "2026-12-05");
+
+        Response response = postBooking(booking);
+        trackIfCreated(response);
+
+        assertEquals(400, response.statusCode(),
+        "Бронь с датой 2026-13-45 принята: " + response.asString());
+    }
+    @Disabled("BUG: POST /booking принимает пустое имя")
+    @Issue("7")
+    @Test
+    @DisplayName("Бронь с пустым именем отклоняется")
+    @Severity(SeverityLevel.NORMAL)
+    @Story("Валидация значений")
+    @TmsLink("TC-25")
+    void bookingWithEmptyFirstnameIsRejected() {
+        Booking booking = TestData.bookingWithName("", "Kokenov");
+
+        Response response = postBooking(booking);
+        trackIfCreated(response);
+
+        assertEquals(400, response.statusCode(),
+                "Бронь с пустым именем принята: " + response.asString());
+    }
+
+    private Response postBooking(Booking booking) {
+        return given()
+                .spec(Specs.bookerRequest())
+                .body(booking)
+                .when()
+                .post("/booking")
+                .then()
+                .extract().response();
+    }
 //    private int createBooking(Booking booking) {
 //        return given()
 //                .spec(Specs.bookerRequest())

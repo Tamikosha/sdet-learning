@@ -1,6 +1,7 @@
 package kz.tamer.api.base;
 
 import io.qameta.allure.Step;
+import io.restassured.response.Response;
 import kz.tamer.api.clients.BookingApi;
 import kz.tamer.api.models.Booking;
 import org.junit.jupiter.api.AfterEach;
@@ -43,6 +44,13 @@ public abstract class BaseTest {
             }
             createdBookingIds.clear();
 
+        }
+    }
+
+    protected void trackIfCreated(Response response) {
+        Integer id = response.path("bookingid");
+        if (id != null) {
+            createdBookingIds.add(id);
         }
     }
 }
