@@ -6,8 +6,12 @@ import kz.tamer.api.config.Config;
 import kz.tamer.api.specs.Specs;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.Map;
+import java.util.stream.Stream;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
@@ -53,4 +57,32 @@ public class AuthTest {
                 .statusCode(401)
                 .body("token", nullValue());
     }
+
+    static Stream<Arguments> badCredentials() {
+        return Stream.of(
+                Arguments.argumentSet("пароль в другом регистре", "admin",  "PASSWORD123"),
+                Arguments.argumentSet("пробел в конце логина",    "admin ", "password123"),
+                Arguments.argumentSet("неверный пароль",   "admin", "wrong"),
+                Arguments.argumentSet("неверный логин",    "nobody", "password123"),
+                Arguments.argumentSet("пустые значения",   "", "")
+        );
+    }
+
+    @ParameterizedTest(name = "{argumentSetName}")
+    @MethodSource("badCredentials")
+    void authWithBadCredentials(String username, String password) {
+        given()
+                .spec(Specs.bookerRequest())
+                .body(Map.of(
+                        "username", username,
+                        "password", password
+                ))
+                .when()
+                .post("/auth")
+                .then()
+                .statusCode(200)
+                .body("reason", equalTo("Bad credentials"))
+                .body("token", nullValue());
+    }
+
 }

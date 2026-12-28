@@ -1,25 +1,33 @@
 package kz.tamer.api.tests;
 
+import groovy.transform.TypeChecked;
 import io.qameta.allure.*;
 import io.restassured.response.Response;
 import kz.tamer.api.base.BaseTest;
 import kz.tamer.api.data.TestData;
 import kz.tamer.api.models.Booking;
+import kz.tamer.api.models.BookingDates;
 import kz.tamer.api.specs.Specs;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.awt.print.Book;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import static io.restassured.RestAssured.given;
+import static io.restassured.module.jsv.JsonSchemaValidator.matchesJsonSchemaInClasspath;
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.params.provider.Arguments.argumentSet;
 
 
 @Epic("restful-booker")
@@ -27,71 +35,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @DisplayName("Тесты restful-booker")
 public class BookingTest extends BaseTest {
 
-    // ---------- Позитивный сценарий ----------
-
-    //    @Test
-//    @DisplayName("Бронь: создать, получить, изменить, удалить, убедиться что удалена")
-//    @Description("Полный жизненный цикл брони: данные сохраняются после "  // пояснение
-//            + "создания и изменения, после удаления бронь недоступна.")
-//    @Severity(SeverityLevel.CRITICAL)
-//    @Story("Полный жизнненный цикл брони")
-//    void bookingFullCrud() {
-//        Booking booking = newBooking();
-//
-//        // 1. Создать
-//        CreateBookingResponse created = given()
-//                .spec(Specs.bookerRequest())
-//                .body(booking)
-//        .when()
-//                .post("/booking")
-//        .then()
-//                .spec(Specs.ok200())
-//                .extract().as(CreateBookingResponse.class);
-//
-//        int id = created.getBookingid();
-//
-//        // 2. Получить и сравнить с отправленным
-//        Booking fetched = bookingApi.getBooking(id);
-//        assertEquals(booking, fetched);
-//
-//        // 3. Токен
-//        String token = bookingApi.getToken();
-//
-//        // 4. Изменить (PUT отправляет объект целиком)
-//        booking.setFirstname("Tamerlan");
-//        booking.setTotalprice(300);
-//
-//        Booking updated = given()
-//                .spec(Specs.bookerAuth(token))
-//                .pathParam("id", id)
-//                .body(booking)
-//        .when()
-//                .put("/booking/{id}")
-//        .then()
-//                .spec(Specs.ok200())
-//                .extract().as(Booking.class);
-//
-//        assertEquals(booking, updated);          // сервер принял изменения
-//        assertEquals(booking, bookingApi.getBooking(id));   // и сохранил их
-//
-//        // 5. Удалить (restful-booker отвечает 201 вместо 200/204: расхождение со стандартом)
-//        given()
-//                .spec(Specs.bookerAuth(token))
-//                .pathParam("id", id)
-//        .when()
-//                .delete("/booking/{id}")
-//        .then()
-//                .spec(Specs.status(201));
-//
-//        // 6. Убедиться, что удалено
-//        given()
-//                .spec(Specs.bookerRequest())
-//                .pathParam("id", id)
-//        .when()
-//                .get("/booking/{id}")
-//        .then()
-//                .spec(Specs.status(404));
-//    }
     @Test
     @DisplayName("Бронь: создать, получить, изменить, удалить")
     @Description("Полный жизненный цикл брони: данные сохраняются после создания "
@@ -417,6 +360,7 @@ public class BookingTest extends BaseTest {
                 .then()
                 .spec(Specs.status(400));
     }
+
     @Disabled("BUG: XML возвращается с Content-Type text/html")
     @Issue("9")
     @Test
@@ -458,10 +402,11 @@ public class BookingTest extends BaseTest {
                 .spec(Specs.ok200())
                 .extract().path("bookingId");
 
-Allure.step("Проверить, что бронь есть в результатах поиска по дате", () ->
-        assertTrue(found.contains(id), "Бронь " + id + " не найдена по дате заезда")
+        Allure.step("Проверить, что бронь есть в результатах поиска по дате", () ->
+                assertTrue(found.contains(id), "Бронь " + id + " не найдена по дате заезда")
         );
     }
+
     @Disabled("BUG: POST /booking принимает отрицательную цену")
     @Issue("6")
     @Test
@@ -478,8 +423,9 @@ Allure.step("Проверить, что бронь есть в результа�
 
         assertEquals(400, response.statusCode(),
                 "Бронь с отрицательной ценой принята: " + response.asString()
-                );
+        );
     }
+
     @Disabled("BUG: POST /booking принимает несуществующую дату и сохраняет её как 0NaN-aN-aN")
     @Issue("5")
     @Test
@@ -494,8 +440,9 @@ Allure.step("Проверить, что бронь есть в результа�
         trackIfCreated(response);
 
         assertEquals(400, response.statusCode(),
-        "Бронь с датой 2026-13-45 принята: " + response.asString());
+                "Бронь с датой 2026-13-45 принята: " + response.asString());
     }
+
     @Disabled("BUG: POST /booking принимает пустое имя")
     @Issue("7")
     @Test
@@ -522,50 +469,186 @@ Allure.step("Проверить, что бронь есть в результа�
                 .then()
                 .extract().response();
     }
-//    private int createBooking(Booking booking) {
-//        return given()
-//                .spec(Specs.bookerRequest())
-//                .body(booking)
-//        .when()
-//                .post("/booking")
-//        .then()
-//                .spec(Specs.ok200())
-//                .extract().path("bookingid");
-//    }
-//
-//    private Booking getBooking(int id) {
-//        return given()
-//                .spec(Specs.bookerRequest())
-//                .pathParam("id", id)
-//        .when()
-//                .get("/booking/{id}")
-//        .then()
-//                .spec(Specs.ok200())
-//                .extract().as(Booking.class);
-//    }
-//
-//    private String getToken() {
-//        Map<String, String> credentials = new HashMap<>();
-//        credentials.put("username", Config.get("booker.username"));
-//        credentials.put("password", Config.get("booker.password"));
-//
-//        return given()
-//                .spec(Specs.bookerRequest())
-//                .body(credentials)
-//        .when()
-//                .post("/auth")
-//        .then()
-//                .spec(Specs.ok200())
-//                .extract().path("token");
-//    }
-//
-//    private void deleteBooking(int id) {
-//        given()
-//                .spec(Specs.bookerAuth(getToken()))
-//                .pathParam("id", id)
-//        .when()
-//                .delete("/booking/{id}")
-//        .then()
-//                .spec(Specs.status(201));
-//    }
+
+    @Test
+    @DisplayName("GET /booking/{id}: ответ соответствует схеме брони")
+    @Severity(SeverityLevel.CRITICAL)
+    @Story("Контракт API")
+    @TmsLink("TC-26")
+    void getBookingMatchesSchema() {
+        int id = createBooking(TestData.validBooking());
+
+        given()
+                .spec(Specs.bookerRequest())
+                .pathParam("id", id)
+                .when()
+                .get("/booking/{id}")
+                .then()
+                .spec(Specs.ok200())
+                .body(matchesJsonSchemaInClasspath("schemas/booking.json"));
+
+    }
+
+    @Test
+    @DisplayName("POST /booking соответсвует схеме создании брони")
+    @Severity(SeverityLevel.CRITICAL)
+    @Story("Контракт API")
+    @TmsLink("TC-27")
+    void createBookingResponseMatchersSchema() {
+        Response response = given()
+                .spec(Specs.bookerRequest())
+                .body(TestData.validBooking())
+                .when()
+                .post("/booking")
+                .then()
+                .spec(Specs.ok200())
+                .body(matchesJsonSchemaInClasspath("schemas/created-booking-response.json"))
+                .extract().response();
+
+        trackIfCreated(response);
+    }
+
+    @Test
+    @DisplayName("GET /booking соответсвует схеме")
+    @Severity(SeverityLevel.NORMAL)
+    @Story("Контракт API")
+    @TmsLink("TC-28")
+    void bookingListMatchesSchema() {
+        given()
+                .spec(Specs.bookerRequest())
+                .when()
+                .get("/booking")
+                .then()
+                .spec(Specs.ok200())
+                .body(matchesJsonSchemaInClasspath("schemas/booking-list.json"));
+    }
+    @Test
+    @DisplayName("PATCH без токена не применяется, бронт не меняется")
+    @Severity(SeverityLevel.CRITICAL)
+    @Story("Изменение брони")
+    @TmsLink("TC-29")
+    void patchWitoutTokenIsRejected() {
+        Booking original = TestData.validBooking();
+        int id = createBooking(original);
+
+        given()
+                .spec(Specs.bookerRequest())
+                .pathParam("id", id)
+                .body(Map.of("firstname", "Hacker"))
+                .when()
+                .patch("/booking/{id}")
+                .then()
+                .spec(Specs.status(403));
+                Allure.step("Проверить, что бронь не изменилась", () ->
+                        assertEquals(original, bookingApi.getBooking(id))
+                        );
+    }
+    @Test
+    @DisplayName("DELETE с неверным токеном отклоняется, бронь остаестя")
+    @Severity(SeverityLevel.CRITICAL)
+    @Story("Удаление брони")
+    @TypeChecked
+    void deleteWithInvalidTokenIsRejected() {
+        int id = createBooking(TestData.validBooking());
+
+        given()
+                .spec(Specs.bookerAuth("invalid-token-123"))
+                .pathParam("id", id)
+                .when()
+                .delete("booking/{id}")
+                .then()
+                .spec(Specs.status(403));
+        Allure.step("Проверить, что бронь не удалена", () ->
+                bookingApi.getBooking(id));
+    }
+    static Stream<String> specialNames() {
+        return Stream.of(
+                "O'Brien",
+                "Жан-Пьер",
+                "Name \"Quoted\"",
+                "<script>alert(1)</script>",
+                "Tamer 🚀"
+        );
+    }
+    @ParameterizedTest(name = "Имя {0} сохраняется без изменений")
+    @DisplayName("Имена со спецсимволами сохраняются без изменений")
+    @MethodSource("specialNames")
+    @Severity(SeverityLevel.NORMAL)
+    @Story("Валидация значении")
+    @TmsLink("TC-31")
+    void specialCharactersInNameAreStoredAsIs(String name) {
+        int id = createBooking(TestData.bookingWithName(name, "Kokenov"));
+        assertEquals(name, bookingApi.getBooking(id).getFirstname());
+    }
+
+    @Test
+    @DisplayName("PUT с несуществующей брони возвращает 404")
+    @Severity(SeverityLevel.NORMAL)
+    @Story("Изменение брони")
+    @TmsLink("TC-32")
+    void putNonExistentBookingReturn404() {
+        Response response = given()
+                .spec(Specs.bookerAuth(token()))
+                .pathParam("id", 99999999)
+                .body(TestData.validBooking())
+                .when()
+                .put("/booking/{id}")
+                .then()
+                .extract().response();
+        trackIfCreated(response);
+        assertEquals(404, response.statusCode(),
+                "Ответ на PUT несуществующей брони: " + response.asString()
+                );
+    }
+
+    @Test
+    @DisplayName("POST /booking с Content-Type text/plain возвращает 415")
+    @Severity(SeverityLevel.NORMAL)
+    @Story("Формат запроса")
+    @TmsLink("TC-32")
+    void createBookingWithWrongContentTypeReturns415() {
+        Response response = given()
+                .spec(Specs.bookerRequest())
+                .contentType("text/plain")
+                .body("firstname=Tamer")
+                .when()
+                .post("/booking")
+                .then()
+                .extract().response();
+
+        trackIfCreated(response);
+        assertEquals(415, response.statusCode(),
+                "Ответ на тело text/plain: " + response.asString()
+                );
+    }
+
+    static Stream<Arguments> validBookings() {
+        BookingDates dates = new BookingDates("2026-12-20", "2026-12-25");
+        return Stream.of(
+                argumentSet("казахские имена",
+                        new Booking("Әлихан", "Құрманғазы", 150, true, dates, "Breakfast")),
+                argumentSet("длинное имя, 50 символов",
+                        new Booking("A".repeat(50), "Kokenov", 150, true, dates, "Breakfast")),
+                argumentSet("нулевая цена",
+                        new Booking("Tamerlan", "Kokenov", 0, true, dates, "Breakfast")),
+                argumentSet("без депозита",
+                        new Booking("Tamerlan", "Kokenov", 150, false, dates, "Breakfast")),
+                argumentSet("без доп. пожеланий",
+                        new Booking("Tamerlan", "Kokenov", 150, true, dates, null))
+        );
+    }
+
+    @ParameterizedTest(name = "{argumentSetName}")
+    @MethodSource("validBookings")
+    @DisplayName("POST + GET: бронь сохраняется без изменений")
+    @Severity(SeverityLevel.CRITICAL)
+    @Story("Создание брони")
+    @TmsLink("TC-38")
+    void createdBookingMatchesRequest(Booking expected) {
+        int id = createBooking(expected);
+
+        Booking actual = bookingApi.getBooking(id);
+
+        assertEquals(expected, actual);
+    }
 }
