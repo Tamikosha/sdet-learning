@@ -1,0 +1,40 @@
+name: API tests
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Скачать код
+        uses: actions/checkout@v4
+
+      - name: Установить Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Создать config.properties из примера
+        run: cp src/test/resources/config.example.properties src/test/resources/config.properties
+
+      - name: Запустить тесты
+        run: mvn -B test
+        env:
+          BOOKER_PASSWORD: ${{ secrets.BOOKER_PASSWORD }}
+
+      - name: Сохранить результаты Allure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-results
+          path: target/allure-results
+          retention-days: 14
