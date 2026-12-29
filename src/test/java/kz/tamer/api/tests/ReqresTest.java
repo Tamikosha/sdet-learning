@@ -8,6 +8,7 @@ import kz.tamer.api.models.UserData;
 import kz.tamer.api.models.UserListResponse;
 import kz.tamer.api.specs.Specs;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -24,6 +25,7 @@ import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 @DisplayName("Тесты reqres.in")
+@Tag("reqres")
 public class ReqresTest {
 
     // ---------- GET: список и пагинация ----------

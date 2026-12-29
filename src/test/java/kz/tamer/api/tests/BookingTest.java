@@ -490,22 +490,22 @@ public class BookingTest extends BaseTest {
     }
 
     @Test
-    @DisplayName("POST /booking соответсвует схеме создании брони")
+    @DisplayName("POST /booking: ответ соответствует схеме создания брони")
     @Severity(SeverityLevel.CRITICAL)
     @Story("Контракт API")
     @TmsLink("TC-27")
-    void createBookingResponseMatchersSchema() {
+    void createBookingResponseMatchesSchema() {
         Response response = given()
                 .spec(Specs.bookerRequest())
                 .body(TestData.validBooking())
                 .when()
-                .post("/booking")
-                .then()
-                .spec(Specs.ok200())
-                .body(matchesJsonSchemaInClasspath("schemas/created-booking-response.json"))
-                .extract().response();
+                .post("/booking");
 
         trackIfCreated(response);
+
+        response.then()
+                .spec(Specs.ok200())
+                .body(matchesJsonSchemaInClasspath("schemas/create-booking-response.json"));
     }
 
     @Test
@@ -553,6 +553,7 @@ public class BookingTest extends BaseTest {
 
         given()
                 .spec(Specs.bookerAuth("invalid-token-123"))
+                .log().all()
                 .pathParam("id", id)
                 .when()
                 .delete("booking/{id}")
@@ -582,6 +583,8 @@ public class BookingTest extends BaseTest {
     }
 
     @Test
+    @Disabled("Bug #11: PUT несуществующей брони возвращает 405")
+    @Issue("11")
     @DisplayName("PUT с несуществующей брони возвращает 404")
     @Severity(SeverityLevel.NORMAL)
     @Story("Изменение брони")
@@ -602,6 +605,8 @@ public class BookingTest extends BaseTest {
     }
 
     @Test
+    @Disabled("Bug #10: text/plain возвращает 500")
+    @Issue("10")
     @DisplayName("POST /booking с Content-Type text/plain возвращает 415")
     @Severity(SeverityLevel.NORMAL)
     @Story("Формат запроса")

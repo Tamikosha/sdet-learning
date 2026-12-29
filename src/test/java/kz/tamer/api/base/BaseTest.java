@@ -48,6 +48,10 @@ public abstract class BaseTest {
     }
 
     protected void trackIfCreated(Response response) {
+        String contentType = response.getContentType();
+        if (contentType == null || !contentType.contains("application/json")) {
+            return;
+        }
         Integer id = response.path("bookingid");
         if (id != null) {
             createdBookingIds.add(id);

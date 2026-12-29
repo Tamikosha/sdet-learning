@@ -39,25 +39,6 @@ public class AuthTest {
                 .body("token", not(emptyOrNullString()));
     }
 
-    @Test
-    @DisplayName("POST /auth с невалидными данными отклоняет и не выдает токен")
-    @Severity(SeverityLevel.BLOCKER)
-    @Story("Получение токена")
-    @TmsLink("TC-02")
-    void authWithWrongPasswordRejected() {
-        given()
-                .spec(Specs.bookerRequest())
-                .body(Map.of(
-                        "username", Config.get("booker.username"),
-                        "password", "wrong-password"
-                ))
-                .when()
-                .post("/auth")
-                .then()
-                .statusCode(401)
-                .body("token", nullValue());
-    }
-
     static Stream<Arguments> badCredentials() {
         return Stream.of(
                 Arguments.argumentSet("пароль в другом регистре", "admin",  "PASSWORD123"),

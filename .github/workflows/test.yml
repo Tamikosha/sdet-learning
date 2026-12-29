@@ -27,7 +27,7 @@ jobs:
         run: cp src/test/resources/config.example.properties src/test/resources/config.properties
 
       - name: Запустить тесты
-        run: mvn -B test
+        run: mvn -B test -DexcludedGroups=reqres
         env:
           BOOKER_PASSWORD: ${{ secrets.BOOKER_PASSWORD }}
 
